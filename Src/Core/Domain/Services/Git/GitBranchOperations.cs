@@ -36,7 +36,7 @@ public class GitBranchOperations
     }
 
     /// <summary>
-    /// Checks out the specified branch.
+    /// Checks out the specified branch, creating or attaching a local tracking branch when targeting a remote branch.
     /// </summary>
     public Task CheckoutBranchAsync(string repositoryPath, string branchName, CancellationToken cancellationToken = default)
     {
@@ -45,19 +45,55 @@ public class GitBranchOperations
         return Task.Run(() =>
         {
             using Repository repository = new(repositoryPath);
-            Branch? branch = repository.Branches[branchName];
-            if (branch == null)
-            {
-                branch = repository.Branches.FirstOrDefault(b => b.FriendlyName == branchName);
-            }
+            Branch? branch = repository.Branches[branchName]
+                ?? repository.Branches.FirstOrDefault(b => b.FriendlyName == branchName);
 
             if (branch == null)
             {
                 throw new InvalidOperationException($"Branch '{branchName}' not found in repository.");
             }
 
-            Commands.Checkout(repository, branch);
+            Branch targetBranch = branch.IsRemote
+                ? EnsureLocalTrackingBranch(repository, branch)
+                : branch;
+
+            Commands.Checkout(repository, targetBranch);
         }, cancellationToken);
+    }
+
+    private static Branch EnsureLocalTrackingBranch(Repository repository, Branch remoteBranch)
+    {
+        string localBranchName = ResolveLocalBranchName(remoteBranch);
+        Branch? localBranch = repository.Branches.FirstOrDefault(b => !b.IsRemote && b.FriendlyName == localBranchName);
+
+        if (localBranch == null)
+        {
+            localBranch = repository.CreateBranch(localBranchName, remoteBranch.Tip);
+        }
+
+        if (localBranch.TrackedBranch == null)
+        {
+            localBranch = repository.Branches.Update(localBranch, updater => updater.TrackedBranch = remoteBranch.CanonicalName);
+        }
+
+        return localBranch;
+    }
+
+    private static string ResolveLocalBranchName(Branch remoteBranch)
+    {
+        if (!string.IsNullOrWhiteSpace(remoteBranch.RemoteName))
+        {
+            string prefix = remoteBranch.RemoteName + "/";
+            if (remoteBranch.FriendlyName.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return remoteBranch.FriendlyName[prefix.Length..];
+            }
+        }
+
+        int slashIndex = remoteBranch.FriendlyName.IndexOf('/');
+        return slashIndex >= 0 && slashIndex + 1 < remoteBranch.FriendlyName.Length
+            ? remoteBranch.FriendlyName[(slashIndex + 1)..]
+            : remoteBranch.FriendlyName;
     }
 
     /// <summary>

@@ -87,7 +87,7 @@ public partial class CommitLogViewModel : ViewModelBase<CommitLogState>, IRoutab
         _settingsCoordinator = new CommitLogSettingsCoordinator(_gitService, _applicationSettingsRepository, _aiConfigurationRepository, UpdateState, () => State);
         _workingTreeCoordinator = new CommitLogWorkingTreeCoordinator(_gitService, HostScreen, _aiCommitMessageService, _appStatusService, () => State, UpdateState, async () => await LoadRepositoryData());
         _remoteCoordinator = new CommitLogRemoteCoordinator(_gitService, _appStatusService, () => State, UpdateState, async () => await LoadRepositoryData(), async () => await RefreshIfChanged());
-        _branchTagCoordinator = new CommitLogBranchTagCoordinator(_gitService, () => State, UpdateState, async () => await LoadRepositoryData(), async () => await _settingsCoordinator.ResolveMaxVisibleBranchesAsync());
+        _branchTagCoordinator = new CommitLogBranchTagCoordinator(_gitService, () => State, UpdateState, async () => await LoadRepositoryData(), async () => await _settingsCoordinator.ResolveMaxVisibleBranchesAsync(), async () => await _remoteCoordinator.PullAsync());
         _historyActionCoordinator = new CommitLogHistoryActionCoordinator(_gitService, _systemLauncherService, _profileRepository, HostScreen, () => State, UpdateState, async () => await LoadRepositoryData());
 
         CanCommit = this.WhenAnyValue(x => x.State.ActiveProfile).Select(profile => profile != null);

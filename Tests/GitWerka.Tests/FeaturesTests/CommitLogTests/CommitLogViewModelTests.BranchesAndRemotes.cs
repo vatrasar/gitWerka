@@ -26,6 +26,22 @@ public class CommitLogBranchesAndRemotesTests
         vm.CheckoutBranchCommand.Execute("develop").Subscribe();
 
         Assert.Equal("develop", gitService.LastCheckedOutBranch);
+        Assert.False(gitService.PullCalled);
+    }
+
+    [Fact]
+    public void CheckoutBranch_WithRemoteBranchName_InvokesCheckoutAndPull()
+    {
+        MockScreen screen = new();
+        MockGitService gitService = new();
+        gitService.Branches.Add(new BranchInfo { Name = "origin/feature-x", IsRemote = true });
+
+        CommitLogViewModel vm = new(screen, "/repo/path", gitService);
+
+        vm.CheckoutBranchCommand.Execute("origin/feature-x").Subscribe();
+
+        Assert.Equal("origin/feature-x", gitService.LastCheckedOutBranch);
+        Assert.True(gitService.PullCalled);
     }
 
     [Fact]

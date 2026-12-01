@@ -18,19 +18,22 @@ public sealed class CommitLogBranchTagCoordinator
     private readonly Action<Func<CommitLogState, CommitLogState>> _updateState;
     private readonly Func<Task> _loadRepositoryData;
     private readonly Func<Task<int>> _resolveMaxVisibleBranches;
+    private readonly Func<Task>? _pullAsync;
 
     public CommitLogBranchTagCoordinator(
         IGitService gitService,
         Func<CommitLogState> getState,
         Action<Func<CommitLogState, CommitLogState>> updateState,
         Func<Task> loadRepositoryData,
-        Func<Task<int>> resolveMaxVisibleBranches)
+        Func<Task<int>> resolveMaxVisibleBranches,
+        Func<Task>? pullAsync = null)
     {
         _gitService = gitService;
         _getState = getState;
         _updateState = updateState;
         _loadRepositoryData = loadRepositoryData;
         _resolveMaxVisibleBranches = resolveMaxVisibleBranches;
+        _pullAsync = pullAsync;
     }
 
     public async Task SelectBranchAsync(BranchListItem? item, Func<CommitSummary, Task> selectCommitCallback)
@@ -120,7 +123,7 @@ public sealed class CommitLogBranchTagCoordinator
     }
 
     /// <summary>
-    /// Checks out a branch by name.
+    /// Checks out a branch by name and immediately pulls if the target is a remote branch.
     /// Usages: CommitLogViewModel and branches list.
     /// </summary>
     /// <param name="branchName">Branch name to checkout.</param>
@@ -132,11 +135,18 @@ public sealed class CommitLogBranchTagCoordinator
         }
 
         var state = _getState();
+        bool isRemoteBranch = state.Branches.Any(b => b.IsRemote && string.Equals(b.Name, branchName, StringComparison.OrdinalIgnoreCase));
         _updateState(s => s with { IsLoading = true, ErrorMessage = null });
 
         try
         {
             await _gitService.CheckoutBranchAsync(state.RepositoryPath, branchName);
+            if (isRemoteBranch && _pullAsync != null)
+            {
+                await _pullAsync();
+                return;
+            }
+
             await _loadRepositoryData();
         }
         catch (Exception ex)

@@ -263,6 +263,19 @@
                        ItemTemplate="{StaticResource BranchListItemTemplate}">
                 <ListBox.ContextMenu>
                   <ContextMenu x:Name="BranchesContextMenu">
+                    <MenuItem x:Name="BranchCheckoutMenuItem"
+                              Header="{x:Static res:CommitLogStrings.CheckoutBranchButton}">
+                      <MenuItem.Icon>
+                        <material:MaterialIcon Kind="SourceBranchCheck" Width="16" Height="16" />
+                      </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="BranchPullMenuItem"
+                              Header="{x:Static res:CommitLogStrings.PullButton}">
+                      <MenuItem.Icon>
+                        <material:MaterialIcon Kind="ArrowDownBold" Width="16" Height="16" />
+                      </MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
                     <MenuItem x:Name="BranchMergeMenuItem"
                               Header="{x:Static res:CommitLogStrings.MergeBranchMenu}">
                       <MenuItem.Icon>

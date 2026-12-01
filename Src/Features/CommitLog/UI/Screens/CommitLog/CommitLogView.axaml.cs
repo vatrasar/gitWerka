@@ -32,7 +32,7 @@
 /// - OpenInMenuButton, OpenInFileManagerMenuItem, OpenInTerminalMenuItem, OpenInEditorMenuItem.
 /// - OperationStatusBanner, OperationTitleTextBlock, OperationSubtitleTextBlock, AbortOperationButton, ContinueOperationButton.
 /// - SearchCommitsTextBox, BranchesTabButton, WorkingTreeTabButton, RemotesTabButton, StashesTabButton.
-/// - BranchesListBox, BranchesContextMenu, BranchMergeMenuItem, NewBranchActionButton.
+/// - BranchesListBox, BranchesContextMenu, BranchCheckoutMenuItem, BranchPullMenuItem, BranchMergeMenuItem, NewBranchActionButton.
 /// - RemotesListBox, RemotesContextMenu, RemoteFetchMenuItem, RemoteDeleteMenuItem, ItemFetchRemoteButton, ItemDeleteRemoteButton, NewRemoteActionButton.
 /// - StashesListBox, StashesContextMenu, StashPopMenuItem, StashDropMenuItem, ItemPopStashButton, ItemDropStashButton, NewStashActionButton.
 /// - CommitsListBox, CommitsContextMenu, ContextCheckoutCommitMenuItem, ContextCherryPickMenuItem, ContextRevertMenuItem, ContextResetMenuItem, ContextResetSoftMenuItem, ContextResetMixedMenuItem, ContextResetHardMenuItem, ContextCreateBranchMenuItem, ContextCreateTagMenuItem, ContextInteractiveRebaseMenuItem.
@@ -278,10 +278,15 @@ public partial class CommitLogView : ReactiveUserControl<CommitLogViewModel>
         this.BindCommand(ViewModel, x => x.ShowCreateBranchModalCommand, x => x.NewBranchActionButton);
 
         MergeButton.Click += (s, e) => ViewModel?.ShowMergeModalCommand.Execute(null!).Subscribe();
+        BranchCheckoutMenuItem.Click += (s, e) => HandleBranchCheckoutMenuItemClick();
+        BranchPullMenuItem.Click += (s, e) => HandleBranchPullMenuItemClick();
         BranchMergeMenuItem.Click += (s, e) => HandleBranchMergeMenuItemClick();
         BranchesContextMenu.Opening += (s, e) =>
         {
-            bool isRealBranch = BranchesListBox.SelectedItem is BranchListItem item && !item.IsAllBranches;
+            BranchListItem? selectedBranch = BranchesListBox.SelectedItem as BranchListItem;
+            bool isRealBranch = selectedBranch != null && !selectedBranch.IsAllBranches;
+            BranchCheckoutMenuItem.IsEnabled = isRealBranch && !selectedBranch!.IsCurrentHead;
+            BranchPullMenuItem.IsEnabled = isRealBranch && (selectedBranch!.IsCurrentHead || selectedBranch.IsRemote);
             BranchMergeMenuItem.IsEnabled = isRealBranch;
         };
 
@@ -333,6 +338,33 @@ public partial class CommitLogView : ReactiveUserControl<CommitLogViewModel>
             .DisposeWith(disposables);
     }
 
+    private void HandleBranchCheckoutMenuItemClick()
+    {
+        if (BranchesListBox.SelectedItem is BranchListItem item && !item.IsAllBranches && ViewModel != null)
+        {
+            ViewModel.CheckoutBranchCommand.Execute(item.Name).Subscribe();
+        }
+    }
+
+    private void HandleBranchPullMenuItemClick()
+    {
+        if (BranchesListBox.SelectedItem is not BranchListItem item || item.IsAllBranches || ViewModel == null)
+        {
+            return;
+        }
+
+        if (item.IsRemote)
+        {
+            ViewModel.CheckoutBranchCommand.Execute(item.Name).Subscribe();
+            return;
+        }
+
+        if (item.IsCurrentHead)
+        {
+            ViewModel.PullCommand.Execute().Subscribe();
+        }
+    }
+
     private void HandleBranchMergeMenuItemClick()
     {
         if (BranchesListBox.SelectedItem is BranchListItem item && !item.IsAllBranches && ViewModel != null)
@@ -346,6 +378,21 @@ public partial class CommitLogView : ReactiveUserControl<CommitLogViewModel>
         if (CommitsListBox.SelectedItem is CommitSummary commit && ViewModel != null)
         {
             ViewModel.StartInteractiveRebaseCommand.Execute(commit).Subscribe();
+        }
+    }
+
+    private void HandleBranchesPointerPressed(PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(BranchesListBox).Properties.IsRightButtonPressed)
+        {
+            return;
+        }
+
+        Visual? visual = e.Source as Visual;
+        ListBoxItem? item = visual?.FindAncestorOfType<ListBoxItem>(true);
+        if (item?.DataContext is BranchListItem branch)
+        {
+            BranchesListBox.SelectedItem = branch;
         }
     }
 
@@ -375,6 +422,7 @@ public partial class CommitLogView : ReactiveUserControl<CommitLogViewModel>
     private void SetupSelectionHandlers(CompositeDisposable disposables)
     {
         CommitsListBox.AddHandler(InputElement.PointerPressedEvent, (sender, e) => HandleCommitsPointerPressed(e), RoutingStrategies.Tunnel);
+        BranchesListBox.AddHandler(InputElement.PointerPressedEvent, (sender, e) => HandleBranchesPointerPressed(e), RoutingStrategies.Tunnel);
 
         CommitsListBox.SelectionChanged += async (sender, e) =>
         {
